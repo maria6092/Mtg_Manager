@@ -223,122 +223,117 @@ const AuthService = (() => {
       'Creando usuario en Firebase Authentication...'
     );
 
+    /*
+     * Mientras dura el registro, index.html NO debe cerrar la sesión
+     * del usuario recién creado (aún no tiene el email verificado).
+     * Antes onAuthStateChanged hacía signOut() justo al crearlo y por
+     * eso fallaba con "No se pudo establecer la sesión" y nunca se
+     * enviaba el correo de verificación.
+     */
+    window.__authBusy = true;
 
-    /* Crear usuario en Firebase Authentication */
+    let cred = null;
+    let profileCreated = false;
 
-    const cred =
-      await fbAuth.createUserWithEmailAndPassword(
+    try {
+
+      /* Crear usuario en Firebase Authentication */
+
+      cred = await fbAuth.createUserWithEmailAndPassword(
         email.trim(),
         password
       );
 
+      console.log('Usuario creado:', cred.user.uid);
 
-    console.log(
-      'Usuario creado:',
-      cred.user.uid
-    );
-
-
-    try {
-
-      /* ── Actualizar token ── */
+      /* Actualizar token */
 
       await cred.user.getIdToken(true);
 
-
-      console.log(
-        'Token de Firebase actualizado.'
-      );
-
-
-      /* ── Comprobar sesión ── */
+      /* Comprobar sesión */
 
       if (
         !fbAuth.currentUser ||
         fbAuth.currentUser.uid !== cred.user.uid
       ) {
-
         throw new Error(
           'No se pudo establecer la sesión de Firebase.'
         );
-
       }
 
-
-      /* ── Guardar nombre visible ── */
+      /* Guardar nombre visible */
 
       await cred.user.updateProfile({
-
-        displayName:
-          username.trim()
-
+        displayName: username.trim()
       });
 
-
-      console.log(
-        'Nombre de usuario guardado en Authentication.'
-      );
-
-
-      /* ── Crear perfil y reservar username ── */
+      /* Crear perfil y reservar username (transacción atómica) */
 
       await createProfileAndReserveUsername(
         cred.user,
         username
       );
 
+      profileCreated = true;
 
-      /* ── ENVIAR CORREO DE VERIFICACIÓN ── */
+      /* Enviar correo de verificación */
 
       console.log(
         'Enviando correo de verificación a:',
         cred.user.email
       );
 
-
       await cred.user.sendEmailVerification();
-
 
       console.log(
         'Correo de verificación aceptado por Firebase.'
       );
 
+      /* Cerramos sesión: no entra hasta verificar el email */
 
-      /* ── Registro terminado ── */
+      await fbAuth.signOut();
 
       return cred.user;
 
-
     } catch (err) {
 
-      /*
-       * IMPORTANTE:
-       *
-       * NO eliminamos aquí la cuenta de Firebase.
-       *
-       * Si algo falla queremos conservar el usuario
-       * en Authentication para poder detectar el problema.
-       */
+      console.error('ERROR DURANTE EL REGISTRO:', err);
 
-      console.error(
-        'ERROR DURANTE EL REGISTRO:',
-        err
-      );
+      if (cred && !profileCreated) {
 
+        /*
+         * Falló antes de tener perfil y username: borramos la cuenta de
+         * Authentication para no dejar un usuario a medias (si no, el
+         * email quedaría "ya en uso" sin poder registrarse otra vez).
+         */
+        try {
+          await cred.user.delete();
+        } catch (delErr) {
+          console.error('No se pudo borrar la cuenta a medias:', delErr);
+          try { await fbAuth.signOut(); } catch (_) {}
+        }
 
-      console.error(
-        'Código del error:',
-        err?.code
-      );
+      } else if (cred && profileCreated) {
 
+        /*
+         * La cuenta y el perfil existen pero el correo no salió.
+         * Se conserva la cuenta y se indica cómo reenviarlo.
+         */
+        try { await fbAuth.signOut(); } catch (_) {}
 
-      console.error(
-        'Mensaje del error:',
-        err?.message
-      );
-
+        const e2 = new Error(
+          'Cuenta creada, pero no se pudo enviar el correo de ' +
+          'verificación. Usa "Reenviar email de verificación".'
+        );
+        e2.code = err?.code;
+        throw e2;
+      }
 
       throw err;
+
+    } finally {
+
+      window.__authBusy = false;
 
     }
 
@@ -349,7 +344,7 @@ const AuthService = (() => {
      LOGIN
      ───────────────────────────────────────────── */
 
-  async function login({
+  async function loginInner({
     email,
     password
   }) {
@@ -482,7 +477,7 @@ const AuthService = (() => {
      REENVIAR VERIFICACIÓN
      ───────────────────────────────────────────── */
 
-  async function resendVerification(
+  async function resendVerificationInner(
     email,
     password
   ) {
@@ -555,6 +550,22 @@ const AuthService = (() => {
 
   }
 
+
+
+  /* Wrappers: marcan "operación de auth en curso" para que
+     onAuthStateChanged (index.html) no interfiera. */
+
+  async function login(args) {
+    window.__authBusy = true;
+    try { return await loginInner(args); }
+    finally { window.__authBusy = false; }
+  }
+
+  async function resendVerification(email, password) {
+    window.__authBusy = true;
+    try { return await resendVerificationInner(email, password); }
+    finally { window.__authBusy = false; }
+  }
 
   /* ─────────────────────────────────────────────
      API PÚBLICA

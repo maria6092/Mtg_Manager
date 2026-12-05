@@ -3153,12 +3153,37 @@ function initSettingsUI(){
 
 async function deleteAccount() {
   const user = firebase.auth().currentUser;
+  if (!user) throw new Error('No hay ninguna sesión iniciada.');
 
-  if (!user) {
-    throw new Error('No hay ninguna sesión iniciada.');
+  // Firebase exige una sesión reciente para borrar la cuenta: reautenticamos.
+  const pwd = prompt('Por seguridad, escribe tu contraseña para confirmar el borrado:');
+  if (!pwd) throw new Error('Borrado cancelado.');
+  await user.reauthenticateWithCredential(
+    firebase.auth.EmailAuthProvider.credential(user.email, pwd)
+  );
+
+  // Limpieza de datos en Firestore (hay que hacerla ANTES de borrar el usuario de Auth).
+  const uid = user.uid;
+  try {
+    const profSnap = await fbDb.collection('users').doc(uid).get();
+    const uname = profSnap.exists ? String(profSnap.data().username || '') : '';
+    const listSnap = await fbDb.collection('listings').where('sellerId','==',uid).get();
+    const batch = fbDb.batch();
+    listSnap.forEach(d => batch.delete(d.ref));
+    batch.delete(fbDb.collection('users').doc(uid).collection('data').doc('main'));
+    if (uname) batch.delete(fbDb.collection('usernames').doc(uname));
+    batch.delete(fbDb.collection('users').doc(uid));
+    await batch.commit();
+  } catch (e) {
+    console.warn('Limpieza de datos al borrar cuenta:', e);
   }
 
   await user.delete();
+
+  // Datos locales de este usuario
+  try {
+    Object.keys(localStorage).filter(k => k.endsWith('__' + uid)).forEach(k => localStorage.removeItem(k));
+  } catch (_) {}
 }
 
 /* ─────────────────────────────────────────────
@@ -3473,7 +3498,7 @@ function initDeleteAccountUI(){
       alert('Tu cuenta ha sido eliminada.');
     }catch(err){
       console.error('Error eliminando cuenta:',err);
-      alert(err?.message||'No se pudo eliminar la cuenta.');
+      alert((window.AuthService?.errMsg?.(err))||err?.message||'No se pudo eliminar la cuenta.');
     }finally{
       btn.disabled=false;
     }
@@ -3692,6 +3717,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if(firebaseUser){
       // ⚠️ DESARROLLO: con DEV_SKIP_EMAIL_VERIFICATION = true se permite
       // entrar sin verificar el email. Ponlo a false antes de publicar la app.
+      // Registro / login / reenvío en curso: AuthService se encarga de la sesión.
+      if(window.__authBusy && !firebaseUser.emailVerified) return;
       if(!window.DEV_SKIP_EMAIL_VERIFICATION && !firebaseUser.emailVerified){
         await fbAuth.signOut();
         window.AuthUI.showLoginScreen();
@@ -3705,7 +3732,9 @@ window.addEventListener('DOMContentLoaded', () => {
     }else{
       _fbUser=null;
       setAuthTop(null);
-      window.AuthUI.showLoginScreen();
+      // Solo mostramos el login si veníamos de la app (logout); si ya estamos
+      // en la pantalla de login no hay que borrar sus mensajes.
+      if(!window.__authBusy && !document.body.classList.contains('not-authenticated')) window.AuthUI.showLoginScreen();
     }
   });
 });
