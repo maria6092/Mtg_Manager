@@ -40,6 +40,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cinzel+Decorative:wght@400;700&family=Raleway:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles/achievements.css">
+  <link rel="stylesheet" href="styles/chat.css">
   
 
   <!-- Estilos personalizados -->
@@ -1365,6 +1366,12 @@
         </div>
       </section>
 
+      <!-- CHAT -->
+      <section class="panel is-hidden" data-page="chat" style="display:none;">
+        <div class="pageHeader"><h2>Chat</h2><p>Habla con tus amigos. Para escribir a alguien, primero tiene que aceptar tu solicitud de amistad.</p></div>
+        <div id="chatRoot"></div>
+      </section>
+
       <!-- PERFIL -->
       <section class="panel is-hidden" data-page="usuario" style="display:none;">
         <div class="pageHeader">
@@ -1590,7 +1597,14 @@ async function fsSearchUser(query){
 async function fsSendFriendRequest(toUid){
   const uid = currentUserId();
   const reqId = [uid,toUid].sort().join('__');
-  await fbDb.collection('friend_requests').doc(reqId).set({
+  const ref = fbDb.collection('friend_requests').doc(reqId);
+  // Resto de una amistad anterior (solicitud 'accepted' sin amistad): se limpia antes de reenviar.
+  const old = await ref.get();
+  if(old.exists){
+    if(old.data().status==='accepted') await ref.delete();
+    else throw new Error('Ya hay una solicitud pendiente.');
+  }
+  await ref.set({
     from:uid, to:toUid, status:'pending',
     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
   });
@@ -1599,14 +1613,21 @@ async function fsAcceptFriendRequest(reqId){
   const ref  = fbDb.collection('friend_requests').doc(reqId);
   const snap = await ref.get(); if(!snap.exists) return;
   const { from, to } = snap.data();
+  const users = [from,to].sort();                 // ordenados: el id de la amistad = users[0]__users[1]
   const batch = fbDb.batch();
   batch.update(ref,{ status:'accepted' });
-  const fid = [from,to].sort().join('__');
-  batch.set(fbDb.collection('friendships').doc(fid),{ users:[from,to], createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+  batch.set(fbDb.collection('friendships').doc(users.join('__')),{ users, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
   await batch.commit();
 }
 async function fsDeclineFriendRequest(reqId){ await fbDb.collection('friend_requests').doc(reqId).delete(); }
-async function fsRemoveFriend(friendUid){ const uid=currentUserId(); await fbDb.collection('friendships').doc([uid,friendUid].sort().join('__')).delete(); }
+async function fsRemoveFriend(friendUid){
+  const uid = currentUserId();
+  const fid = [uid,friendUid].sort().join('__');
+  const batch = fbDb.batch();
+  batch.delete(fbDb.collection('friendships').doc(fid));
+  batch.delete(fbDb.collection('friend_requests').doc(fid));   // para poder volver a añadirse más adelante
+  await batch.commit();
+}
 async function fsLoadSocialData(){
   const uid = currentUserId(); if(!uid) return;
   const [recvSnap,sentSnap,friendSnap] = await Promise.all([
@@ -1630,8 +1651,28 @@ async function fsLoadSocialData(){
   saveSocial({requests,friendships});
   Object.entries(profiles).forEach(([id,p])=>{
     const key=scopedKey(LS_PROFILE,id);
-    if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({displayName:p.displayName||p.username||'',bio:p.bio||'',avatar:p.avatarUrl||''}));
+    localStorage.setItem(key,JSON.stringify({username:p.username||'',displayName:p.displayName||p.username||'',bio:p.bio||'',avatar:p.avatarUrl||''}));
   });
+}
+/* Amigos y solicitudes en tiempo real */
+let _socialUnsubs=[], _socialTimer=null;
+function stopSocialListeners(){ _socialUnsubs.forEach(u=>{try{u();}catch{}}); _socialUnsubs=[]; clearTimeout(_socialTimer); }
+function startSocialListeners(){
+  stopSocialListeners();
+  const uid=currentUserId(); if(!uid) return;
+  const refresh=()=>{
+    clearTimeout(_socialTimer);
+    _socialTimer=setTimeout(async()=>{
+      try{ await fsLoadSocialData(); renderFriendsUI(); window.ChatUI?.onFriendsChanged?.(); }
+      catch(e){ console.warn('social refresh:',e); }
+    },300);
+  };
+  const err=e=>console.warn('social listener:',e);
+  _socialUnsubs=[
+    fbDb.collection('friend_requests').where('to','==',uid).where('status','==','pending').onSnapshot(refresh,err),
+    fbDb.collection('friend_requests').where('from','==',uid).where('status','==','pending').onSnapshot(refresh,err),
+    fbDb.collection('friendships').where('users','array-contains',uid).onSnapshot(refresh,err),
+  ];
 }
 async function fsPublishSaleCard(card){
   const uid=currentUserId(); if(!uid||!card) return;
@@ -1915,6 +1956,7 @@ const pages=[
   {id:'intro',label:'Inicio'},{id:'cartas',label:'Cartas'},
   {id:'buscador',label:'Buscador'},{id:'coleccion',label:'Colección'},{id:'mazos',label:'Mazos'},
   {id:'deseos',label:'Deseos'},{id:'tienda',label:'Tienda'},{id:'mis_ventas',label:'Ventas'},
+  {id:'chat',label:'Chat'},
 ];
 function getLastTab(){ try{return localStorage.getItem(LAST_TAB_KEY)||'intro';}catch{return 'intro';} }
 function showPage(id){
@@ -1988,6 +2030,10 @@ function showPage(id){
       renderSalesTable();
     }
 
+    if(id==='chat'){
+      window.ChatUI?.onShow();
+    }
+
     closeSidebar();
 
   }catch(err){
@@ -2012,7 +2058,7 @@ function showPage(id){
 function initTabs(){
   const tabsEl=document.getElementById('tabs'); tabsEl.innerHTML='';
   pages.forEach(p=>{ const b=document.createElement('button'); b.className='tabbtn'; b.dataset.page=p.id; b.textContent=p.label; tabsEl.appendChild(b); });
-  tabsEl.addEventListener('click',e=>{ const btn=e.target.closest('.tabbtn'); if(btn) showPage(btn.dataset.page); });
+  tabsEl.onclick=e=>{ const btn=e.target.closest('.tabbtn'); if(btn) showPage(btn.dataset.page); };
 }
 
 /* ─────────────────────────────────────────────
@@ -3254,7 +3300,7 @@ function renderSidebarProfile(){ const avatar=document.getElementById('sidebarAv
 function loadSocial(){ const r=loadJson(LS_SOCIAL,null);return{requests:Array.isArray(r?.requests)?r.requests:[],friendships:Array.isArray(r?.friendships)?r.friendships:[]}; }
 function saveSocial(data){ localStorage.setItem(LS_SOCIAL,JSON.stringify({requests:Array.isArray(data?.requests)?data.requests:[],friendships:Array.isArray(data?.friendships)?data.friendships:[]})); }
 function socialPairKey(a,b){ return[String(a||''),String(b||'')].sort().join('__'); }
-function getPublicProfileByUserId(uid){ const p=loadJson(scopedKey(LS_PROFILE,uid),{});return{id:uid,username:p?.displayName?.trim()||'Usuario',email:'',displayName:p?.displayName?.trim()||'Usuario',bio:p?.bio?.trim()||'',avatar:p?.avatar||'assets/logo.png'}; }
+function getPublicProfileByUserId(uid){ const p=loadJson(scopedKey(LS_PROFILE,uid),{});return{id:uid,username:p?.username?.trim()||p?.displayName?.trim()||'usuario',email:'',displayName:p?.displayName?.trim()||'Usuario',bio:p?.bio?.trim()||'',avatar:p?.avatar||'assets/logo.png'}; }
 function getFriendsData(){
   const uid=currentUserId(),social=loadSocial();
   const friends=social.friendships.filter(f=>f.a===uid||f.b===uid).map(f=>{const o=f.a===uid?f.b:f.a;return{...getPublicProfileByUserId(o),createdAt:f.createdAt||0,friendshipId:f.id||socialPairKey(uid,o)};}).sort((a,b)=>a.displayName.localeCompare(b.displayName,'es',{sensitivity:'base'}));
@@ -3266,22 +3312,28 @@ async function sendFriendRequest(query){
   const uid=currentUserId(); if(!uid)throw new Error('Debes iniciar sesión.');
   const q=String(query||'').trim().toLowerCase(); if(!q)throw new Error('Escribe un usuario o email.');
   const target=await fsSearchUser(q); if(!target)throw new Error('No se encontró ese usuario.');
-  if(target.uid===uid)throw new Error('No puedes enviarte a ti mismo.');
+  return sendFriendRequestToUid(target.uid,target);
+}
+async function sendFriendRequestToUid(targetUid,target=null){
+  const uid=currentUserId(); if(!uid)throw new Error('Debes iniciar sesión.');
+  if(!targetUid)throw new Error('Usuario no válido.');
+  if(targetUid===uid)throw new Error('No puedes enviarte a ti mismo.');
+  target=target||{uid:targetUid};
   const social=loadSocial();
-  if(social.friendships.some(f=>socialPairKey(f.a,f.b)===socialPairKey(uid,target.uid)))throw new Error('Ya sois amigos.');
-  const ex=social.requests.find(r=>(r.from===uid&&r.to===target.uid)||(r.from===target.uid&&r.to===uid));
+  if(social.friendships.some(f=>socialPairKey(f.a,f.b)===socialPairKey(uid,targetUid)))throw new Error('Ya sois amigos.');
+  const ex=social.requests.find(r=>(r.from===uid&&r.to===targetUid)||(r.from===targetUid&&r.to===uid));
   if(ex){
-    if(ex.from===target.uid&&ex.to===uid){
+    if(ex.from===targetUid&&ex.to===uid){
       await fsAcceptFriendRequest(ex.id);
       await fsLoadSocialData();
-      fsCreateNotification(target.uid,'friend_accepted','Solicitud aceptada',`${getProfileName()} aceptó tu solicitud de amistad.`).catch(()=>{});
+      fsCreateNotification(targetUid,'friend_accepted','Solicitud aceptada',`${getProfileName()} aceptó tu solicitud de amistad.`).catch(()=>{});
       return{autoAccepted:true,target};
     }
     throw new Error('Ya hay una solicitud pendiente.');
   }
-  await fsSendFriendRequest(target.uid);
+  await fsSendFriendRequest(targetUid);
   await fsLoadSocialData();
-  fsCreateNotification(target.uid,'friend_request','Nueva solicitud de amistad',`${getProfileName()} quiere ser tu amigo.`).catch(()=>{});
+  fsCreateNotification(targetUid,'friend_request','Nueva solicitud de amistad',`${getProfileName()} quiere ser tu amigo.`).catch(()=>{});
   return{autoAccepted:false,target};
 }
 async function acceptFriendRequest(id){
@@ -3298,7 +3350,7 @@ function renderFriendsUI(){
   const fl=document.getElementById('friendsList'),rl=document.getElementById('friendRequestsReceived'),sl=document.getElementById('friendRequestsSent');if(!fl||!rl||!sl)return;
   const{friends,received,sent}=getFriendsData();
   const el=id=>document.getElementById(id);if(el('friendCount'))el('friendCount').textContent=String(friends.length);if(el('friendReceivedCount'))el('friendReceivedCount').textContent=String(received.length);if(el('friendSentCount'))el('friendSentCount').textContent=String(sent.length);
-  fl.innerHTML=friends.length?friends.map(f=>friendRowHtml(f,`<button class="btn ghost tiny" data-remove-friend="${escapeHtml(f.id)}">Quitar</button>`)).join(''):'<div class="hint">No tienes amigos añadidos.</div>';
+  fl.innerHTML=friends.length?friends.map(f=>friendRowHtml(f,`<button class="btn tiny" data-chat-friend="${escapeHtml(f.id)}">Mensaje</button><button class="btn ghost tiny" data-remove-friend="${escapeHtml(f.id)}">Quitar</button>`)).join(''):'<div class="hint">No tienes amigos añadidos.</div>';
   rl.innerHTML=received.length?received.map(r=>friendRowHtml(r.user,`<button class="btn tiny" data-accept-friend="${escapeHtml(r.id)}">Aceptar</button><button class="btn ghost tiny" data-decline-friend="${escapeHtml(r.id)}">Rechazar</button>`)).join(''):'<div class="hint">No tienes solicitudes recibidas.</div>';
   sl.innerHTML=sent.length?sent.map(r=>friendRowHtml(r.user,`<button class="btn ghost tiny" data-cancel-friend="${escapeHtml(r.id)}">Cancelar</button>`)).join(''):'<div class="hint">No has enviado solicitudes.</div>';
 }
@@ -3377,7 +3429,7 @@ function renderProfileSaleGridV2(){
     </div>
   `).join('');
   box.querySelectorAll('[data-offer]').forEach(b=>b.onclick=()=>alert('Sistema de ofertas: próximamente.'));
-  box.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>alert('Chat: próximamente (Fase 7 del roadmap).'));
+  box.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>alert('Este botón lo verán otros usuarios al visitar tu perfil; podrán escribirte si sois amigos.'));
 }
 function renderProfileCollectionGridV2(){
   const box   = document.getElementById('profileCollectionGridV2');
@@ -3404,7 +3456,7 @@ async function refreshNotifBadgeV2(){
   if(btn) btn.classList.toggle('hasNotifV2', _notifCacheV2.some(n=>!n.read));
 }
 function notifIconV2(type){
-  return { friend_request:'👤', friend_accepted:'🤝', price_drop:'📉', achievement_unlocked:'🏆' }[type] || '🔔';
+  return { friend_request:'👤', friend_accepted:'🤝', price_drop:'📉', achievement_unlocked:'🏆', chat_message:'💬' }[type] || '🔔';
 }
 async function toggleNotifPanelV2(){
   let panel = document.getElementById('notifPanelV2');
@@ -3433,7 +3485,7 @@ async function toggleNotifPanelV2(){
   }
   refreshNotifBadgeV2();
 }
-function renderProfileTopActionsV2(isOwnProfile){
+function renderProfileTopActionsV2(isOwnProfile, otherUid){
   const box = document.getElementById('profileMainTopActionsV2');
   if(!box) return;
   box.innerHTML = '';
@@ -3452,9 +3504,12 @@ function renderProfileTopActionsV2(isOwnProfile){
       <button class="profileIconBtnV2 wide" id="btnProfileMsgV2">✉ Mensaje</button>
       <button class="profileIconBtnV2 wide" id="btnProfileAddFriendV2">✚ Amigo</button>
     `;
-    document.getElementById('btnProfileMsgV2')?.addEventListener('click', ()=>alert('Chat: próximamente (Fase 7 del roadmap).'));
-    document.getElementById('btnProfileAddFriendV2')?.addEventListener('click', ()=>{
-      alert('Añadir amigo desde aquí requiere la vista de perfil ajeno (pendiente).');
+    document.getElementById('btnProfileMsgV2')?.addEventListener('click', ()=>window.ChatUI?.openWith(otherUid));
+    document.getElementById('btnProfileAddFriendV2')?.addEventListener('click', async()=>{
+      try{
+        const r=await sendFriendRequestToUid(otherUid);
+        alert(r.autoAccepted?'Ya sois amigos.':'Solicitud enviada.');
+      }catch(err){ alert(err?.message||err); }
     });
   }
 }
@@ -3699,8 +3754,11 @@ async function _onFirebaseLogin(firebaseUser){
   fsSaveProfile().catch(()=>{});
 
   fsLoadSocialData()
-    .then(()=>renderUserProfilePage())
+    .then(()=>{ renderUserProfilePage(); window.ChatUI?.onFriendsChanged?.(); })
     .catch(()=>{});
+
+  startSocialListeners();
+  window.ChatUI?.start();
 
   fsSyncAllSaleCards().catch(()=>{});
 
@@ -3730,6 +3788,8 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       _onFirebaseLogin(firebaseUser);
     }else{
+      stopSocialListeners();
+      window.ChatUI?.stop();
       _fbUser=null;
       setAuthTop(null);
       // Solo mostramos el login si veníamos de la app (logout); si ya estamos
@@ -3819,6 +3879,8 @@ function googleTranslateElementInit() {
 
 })();
 </script>
+<script src="js/services/chat-service.js"></script>
+<script src="js/ui/chat-ui.js"></script>
 <script src="js/services/achievements.js"></script>
 
 </body>
