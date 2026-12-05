@@ -12,6 +12,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 
   <!-- Firebase init  -->
   <script>
@@ -28,7 +29,7 @@
       const fbAuth      = firebase.auth();
       const fbDb        = firebase.firestore();
       const fbStorage   = firebase.storage();
-      const fbFunctions = firebase.app().functions();
+      const fbFunctions = firebase.app().functions('us-central1');
   </script>
 
   <!-- Servicios Auth y UI Auth -->
