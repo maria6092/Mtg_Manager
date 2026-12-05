@@ -6,7 +6,7 @@
   <title>✦MTG Manager✦</title>
 
   <!-- Dependencias externas -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -38,7 +38,7 @@
   <script src="js/services/cloud-service.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Raleway:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cinzel+Decorative:wght@400;700&family=Raleway:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles/achievements.css">
   
 
@@ -3509,7 +3509,7 @@ function initUserProfilePage(){
 function renderSalesTable(){
   const tbody=document.querySelector('#tblSales tbody'),pill=document.getElementById('salesCountPill'),otherPill=document.getElementById('otherSalesCountPill'),otherTbody=document.querySelector('#tblOtherSales tbody'),marketSearch=document.getElementById('marketSearch');
   const mine=cards.filter(c=>!!c.sale);if(pill)pill.textContent='En venta: '+mine.reduce((a,c)=>a+(c.qty||1),0);
-  if(tbody){tbody.innerHTML='';for(const c of mine){const tr=document.createElement('tr');tr.dataset.id=c.id;const bg=gradientFromColorIds(c.colorId);tr.style.backgroundImage=bg||'none';if(!bg)tr.style.backgroundColor=PASTEL.C;tr.innerHTML=`<td class="center"><button class="starBtn" data-star="1">${c.fav?'★':'☆'}</button></td><td><b>${escapeHtml(c.name)}</b><div class="small">${escapeHtml(c.inputName||'')}</div></td><td class="mono">${escapeHtml(c.setCode||'')}</td><td class="mono">${escapeHtml(c.collectorNumber||'')}</td><td class="right mono">${c.qty||1}</td><td class="right mono">${escapeHtml(c.priceText||'')}</td><td class="right mono">${escapeHtml(c.bestSell||'')}</td><td class="right"><button class="btn ghost" data-sold="1" onclick="markSoldById('${c.id}')">Vendida</button></td>`;tbody.appendChild(tr);}}
+  if(tbody){tbody.innerHTML='';for(const c of mine){const tr=document.createElement('tr');tr.dataset.id=c.id;const bg=gradientFromColorIds(c.colorId);tr.style.backgroundImage=bg||'none';if(!bg)tr.style.backgroundColor=PASTEL.C;tr.innerHTML=`<td class="center"><button class="starBtn" data-star="1">${c.fav?'★':'☆'}</button></td><td><b>${escapeHtml(c.name)}</b><div class="small">${escapeHtml(c.inputName||'')}</div></td><td class="mono">${escapeHtml(c.setCode||'')}</td><td class="mono">${escapeHtml(c.collectorNumber||'')}</td><td class="right mono">${c.qty||1}</td><td class="right mono">${escapeHtml(c.priceText||'')}</td><td class="right mono">${escapeHtml(c.bestSell||'')}</td><td class="right"><button class="btn ghost" data-sold="1">Vendida</button></td>`;tbody.appendChild(tr);}}
   if(otherTbody){_renderOtherSales(otherTbody,otherPill,marketSearch);if(currentUserId())fsLoadMarket().then(()=>_renderOtherSales(otherTbody,otherPill,marketSearch)).catch(()=>{});}
 }
 function _renderOtherSales(otherTbody,otherPill,marketSearch){
