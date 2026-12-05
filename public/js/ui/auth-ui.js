@@ -112,11 +112,11 @@ const AuthUI = (() => {
         await window.AuthService.login({ email, password });
         // onAuthStateChanged lo gestiona — no hacemos nada más aquí
       } catch(err) {
-      const message = typeof window.AuthService?.errMsg === 'function'
-        ? window.AuthService.errMsg(err)
-        : (err?.message || err?.code || 'No se pudo crear la cuenta.');
-      setMsg('authMsg2', message);
-    } finally {
+        const message = typeof window.AuthService?.errMsg === 'function'
+          ? window.AuthService.errMsg(err)
+          : (err?.message || err?.code || 'No se pudo iniciar sesión.');
+        setMsg('authMsg', message);   // antes iba a authMsg2 (vista de registro, oculta)
+      } finally {
         setBusy(btn, 'Iniciar sesión', false);
       }
     }
