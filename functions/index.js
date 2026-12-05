@@ -17,7 +17,7 @@ const CONTINUE_URL = 'https://maria6092.github.io/Mtg_Manager/';
 // ── Plantilla HTML compartida (tema cósmico/dorado, igual que la app) ──
 function baseTemplate({ title, message, buttonText, link, footer, preheader }) {
   const year = new Date().getFullYear();
-  const LOGO = 'https://maria6092.github.io/Mtg_Manager/assets/logo.png';
+  const LOGO = 'https://maria6092.github.io/Mtg_Manager/public/assets/logo.png';
   const SERIF = "Georgia,'Times New Roman',serif";
   const SANS  = "Verdana,Geneva,Arial,sans-serif";
 
