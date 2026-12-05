@@ -15,94 +15,131 @@ const FROM_EMAIL  = 'MTG Manager <onboarding@resend.dev>';
 const CONTINUE_URL = 'https://maria6092.github.io/Mtg_Manager/'; 
 
 // ── Plantilla HTML compartida (tema cósmico/dorado, igual que la app) ──
-function baseTemplate({ title, message, buttonText, link, footer }) {
+function baseTemplate({ title, message, buttonText, link, footer, preheader }) {
   const year = new Date().getFullYear();
-  return `
-  <div style="margin:0;padding:0;background-color:#0f0817;">
-    <div style="
-      background:
-        radial-gradient(ellipse 70% 50% at 15% 0%, rgba(93,40,140,.35) 0%, transparent 60%),
-        radial-gradient(ellipse 60% 45% at 85% 100%, rgba(45,24,84,.45) 0%, transparent 55%),
-        #0f0817;
-      padding:48px 16px;
-      font-family:Georgia,'Cinzel Decorative',serif;
-    ">
-      <div style="max-width:460px;margin:0 auto;">
+  const LOGO = 'https://maria6092.github.io/Mtg_Manager/assets/logo.png';
+  const SERIF = "Georgia,'Times New Roman',serif";
+  const SANS  = "Verdana,Geneva,Arial,sans-serif";
 
-        <!-- Marca -->
-        <div style="text-align:center;margin-bottom:22px;">
-          <div style="
-            display:inline-block;width:56px;height:56px;border-radius:14px;
-            background:linear-gradient(135deg,#3d2060,#21143d);
-            border:1px solid rgba(201,150,58,.4);
-            line-height:56px;font-size:24px;color:#e8b84b;
-          ">✦</div>
-          <div style="margin-top:10px;font-size:21px;font-weight:700;color:#e8b84b;letter-spacing:.08em;text-transform:uppercase;font-family:Georgia,'Cinzel Decorative',serif;">
-            ${APP_NAME}
-          </div>
-          <div style="margin-top:3px;font-size:11px;color:#9e86c2;font-style:italic;letter-spacing:.03em;font-family:Verdana,Arial,sans-serif;">
-            Tu colección, sin complicaciones
-          </div>
-        </div>
+  // Los 5 colores de maná de Magic
+  const mana = ['#f4efc6', '#2b6fb5', '#2a2320', '#c9372c', '#1f8a52']
+    .map(c => `
+      <td width="14" height="14" bgcolor="${c}"
+          style="width:14px;height:14px;border-radius:50%;border:1px solid #c9963a;font-size:0;line-height:0;">&nbsp;</td>
+      <td width="8" style="width:8px;font-size:0;">&nbsp;</td>`)
+    .join('');
 
-        <!-- Tarjeta -->
-        <div style="
-          background:linear-gradient(180deg, rgba(45,24,84,.55) 0%, rgba(26,15,46,.96) 100%);
-          border:1px solid rgba(201,150,58,.28);
-          border-radius:18px;
-          padding:36px 30px;
-          box-shadow:0 20px 50px rgba(0,0,0,.5);
-        ">
-          <div style="text-align:center;font-size:10px;letter-spacing:.35em;color:rgba(201,150,58,.5);margin-bottom:16px;">
-            ✦ ✦ ✦
-          </div>
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>${title}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0f0817;">
 
-          <h1 style="
-            margin:0 0 14px;font-size:19px;color:#e8b84b;text-align:center;
-            font-family:Georgia,'Cinzel Decorative',serif;letter-spacing:.03em;font-weight:700;
-          ">${title}</h1>
+  <!-- Texto de vista previa en la bandeja de entrada -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#0f0817;">
+    ${preheader || message}
+  </div>
 
-          <p style="
-            margin:0 0 28px;font-size:14px;line-height:1.7;color:#e8d5b0;text-align:center;
-            font-family:Verdana,Arial,sans-serif;
-          ">${message}</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0f0817" style="background-color:#0f0817;">
+    <tr>
+      <td align="center" style="padding:40px 14px;">
 
-          <div style="text-align:center;">
-            <a href="${link}" style="
-              display:inline-block;padding:14px 32px;
-              background:linear-gradient(135deg,#c9963a,#8b5e1a);
-              color:#1a0f2e;border-radius:8px;text-decoration:none;
-              font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;
-              font-family:Georgia,'Cinzel Decorative',serif;
-              box-shadow:0 8px 22px rgba(201,150,58,.28);
-            ">${buttonText}</a>
-          </div>
+        <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;">
 
-          <p style="
-            margin:22px 0 0;font-size:11px;color:#7a6a95;text-align:center;line-height:1.5;
-            font-family:Verdana,Arial,sans-serif;word-break:break-all;
-          ">
-            Si el botón no funciona, copia y pega este enlace en tu navegador:<br>
-            <a href="${link}" style="color:#c9a24e;text-decoration:underline;">${link}</a>
-          </p>
+          <!-- Cabecera -->
+          <tr>
+            <td align="center" style="padding-bottom:26px;">
+              <img src="${LOGO}" width="84" height="84" alt="${APP_NAME}"
+                   style="display:block;width:84px;height:84px;border-radius:50%;border:2px solid #c9963a;background-color:#21143d;">
+              <div style="margin-top:16px;font-family:${SERIF};font-size:24px;font-weight:bold;letter-spacing:4px;color:#e8b84b;text-transform:uppercase;">
+                ${APP_NAME}
+              </div>
+              <div style="margin-top:6px;font-family:${SANS};font-size:12px;font-style:italic;color:#9e86c2;">
+                Tu colección, sin complicaciones
+              </div>
+            </td>
+          </tr>
 
-          <div style="text-align:center;font-size:10px;letter-spacing:.35em;color:rgba(201,150,58,.35);margin-top:22px;">
-            ✦ ✦ ✦
-          </div>
-        </div>
+          <!-- Tarjeta -->
+          <tr>
+            <td bgcolor="#21143d" style="background-color:#21143d;border:1px solid #6b4f1f;border-radius:18px;">
 
-        <p style="
-          font-size:11px;color:#9e86c2;text-align:center;line-height:1.6;margin:22px 0 0;
-          font-style:italic;font-family:Verdana,Arial,sans-serif;
-        ">${footer}</p>
+              <!-- Franja dorada superior -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td height="4" bgcolor="#c9963a" style="height:4px;font-size:0;line-height:0;border-radius:18px 18px 0 0;">&nbsp;</td></tr>
+              </table>
 
-        <p style="
-          text-align:center;font-size:10px;color:#5a4d70;margin-top:14px;letter-spacing:.05em;
-          font-family:Verdana,Arial,sans-serif;
-        ">© ${year} ${APP_NAME} · ✦</p>
-      </div>
-    </div>
-  </div>`;
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="padding:34px 34px 8px;">
+
+                    <!-- Maná -->
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                      <tr>${mana}</tr>
+                    </table>
+
+                    <h1 style="margin:22px 0 14px;font-family:${SERIF};font-size:26px;line-height:1.25;color:#e8b84b;font-weight:bold;">
+                      ${title}
+                    </h1>
+
+                    <p style="margin:0 0 30px;font-family:${SANS};font-size:15px;line-height:1.75;color:#e8d5b0;">
+                      ${message}
+                    </p>
+
+                    <!-- Botón -->
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                      <tr>
+                        <td align="center" bgcolor="#c9963a" style="background-color:#c9963a;border-radius:8px;">
+                          <a href="${link}" target="_blank"
+                             style="display:inline-block;padding:16px 40px;font-family:${SERIF};font-size:14px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a0f2e;text-decoration:none;border-radius:8px;">
+                            ${buttonText}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <!-- Separador -->
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:34px;">
+                      <tr><td height="1" bgcolor="#3d2a5c" style="height:1px;font-size:0;line-height:0;">&nbsp;</td></tr>
+                    </table>
+
+                    <!-- Enlace alternativo, discreto -->
+                    <p style="margin:18px 0 6px;font-family:${SANS};font-size:11px;line-height:1.5;color:#7a6a95;">
+                      ¿No funciona el botón? Copia este enlace en tu navegador:
+                    </p>
+                    <p style="margin:0 0 8px;font-family:${SANS};font-size:10px;line-height:1.5;color:#6d5d88;word-break:break-all;">
+                      <a href="${link}" style="color:#8a76a8;text-decoration:underline;">${link}</a>
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Pie -->
+          <tr>
+            <td align="center" style="padding:26px 20px 0;">
+              <p style="margin:0 0 12px;font-family:${SANS};font-size:12px;line-height:1.6;font-style:italic;color:#9e86c2;">
+                ${footer}
+              </p>
+              <p style="margin:0;font-family:${SANS};font-size:11px;letter-spacing:1px;color:#5a4d70;">
+                ✦ &nbsp;© ${year} ${APP_NAME}&nbsp; ✦
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 }
 
 function verifyEmailHtml(link) {
